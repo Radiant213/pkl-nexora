@@ -1,0 +1,150 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../views/**/*.blade.php';
+@source '../js/**/*.js';
+
+@theme {
+    --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-brand: 'Cormorant Garamond', Georgia, serif;
+
+    --color-nexora-bg: var(--nx-bg);
+    --color-nexora-surface: var(--nx-surface);
+    --color-nexora-surface-alt: var(--nx-surface-alt);
+    --color-nexora-border: var(--nx-border);
+    --color-nexora-primary: var(--nx-primary);
+    --color-nexora-primary-hover: var(--nx-primary-hover);
+    --color-nexora-on-primary: var(--nx-on-primary);
+    --color-nexora-tint: var(--nx-tint);
+    --color-nexora-text: var(--nx-text);
+    --color-nexora-muted: var(--nx-muted);
+}
+
+:root {
+    --nx-bg: #FAF5F0;
+    --nx-surface: #FFFFFF;
+    --nx-surface-alt: #F6EFE9;
+    --nx-border: #EAE0DA;
+    --nx-primary: #9D5F67;
+    --nx-primary-hover: #844B53;
+    --nx-on-primary: #FFFFFF;
+    --nx-tint: #F4E6E8;
+    --nx-text: #2B2022;
+    --nx-muted: #736165;
+    color-scheme: light;
+}
+
+.dark {
+    --nx-bg: #161113;
+    --nx-surface: #221A1D;
+    --nx-surface-alt: #2A2024;
+    --nx-border: #382A30;
+    --nx-primary: #D4949C;
+    --nx-primary-hover: #E3ADB4;
+    --nx-on-primary: #1E1417;
+    --nx-tint: #322227;
+    --nx-text: #F5ECEE;
+    --nx-muted: #B39FA4;
+    color-scheme: dark;
+}
+
+@layer base {
+    body {
+        @apply bg-nexora-bg text-nexora-text font-sans antialiased transition-colors duration-200;
+    }
+
+    [x-cloak] {
+        display: none !important;
+    }
+}
+
+@layer components {
+    .nx-card {
+        @apply bg-nexora-surface border border-nexora-border rounded-2xl shadow-[0_2px_14px_rgba(43,32,34,0.04)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.28)] transition-colors duration-200;
+    }
+
+    .nx-card-header {
+        @apply px-5 py-4 border-b border-nexora-border flex flex-wrap items-center justify-between gap-3;
+    }
+
+    .nx-input {
+        @apply w-full rounded-xl border border-nexora-border bg-nexora-surface px-3.5 py-2.5 text-sm text-nexora-text placeholder:text-nexora-muted/70 transition-all duration-150 focus:outline-none focus:border-nexora-primary focus:ring-3 focus:ring-nexora-primary/15;
+    }
+
+    .nx-input-sm {
+        @apply w-full rounded-xl border border-nexora-border bg-nexora-surface px-3 py-2 text-sm text-nexora-text placeholder:text-nexora-muted/70 transition-all duration-150 focus:outline-none focus:border-nexora-primary focus:ring-3 focus:ring-nexora-primary/15;
+    }
+
+    .nx-btn-primary {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl bg-nexora-primary px-4 py-2.5 text-sm font-semibold text-nexora-on-primary shadow-xs transition-all duration-150 hover:bg-nexora-primary-hover active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed;
+    }
+
+    .nx-btn-secondary {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl border border-nexora-border bg-nexora-surface px-4 py-2.5 text-sm font-medium text-nexora-text transition-all duration-150 hover:bg-nexora-tint/60 hover:border-nexora-primary/40 active:scale-[0.98] cursor-pointer;
+    }
+
+    .nx-btn-outline-primary {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl border border-nexora-primary/40 bg-nexora-tint/50 px-4 py-2.5 text-sm font-semibold text-nexora-primary transition-all duration-150 hover:bg-nexora-primary hover:text-nexora-on-primary active:scale-[0.98] cursor-pointer;
+    }
+
+    .nx-btn-danger-soft {
+        @apply inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#ECC9CE] dark:border-[#5D333C] bg-[#F8E4E6]/70 dark:bg-[#3A2026]/80 px-3 py-1.5 text-xs font-semibold text-[#9A3B48] dark:text-[#F09EA9] transition-all duration-150 hover:bg-[#9A3B48] hover:text-white dark:hover:bg-[#F09EA9] dark:hover:text-[#1E1417] cursor-pointer;
+    }
+
+    .nx-btn-success-soft {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl border border-[#CFE3D6] dark:border-[#2C5340] bg-[#E4EFE8] dark:bg-[#1B3328]/80 px-4 py-2.5 text-sm font-semibold text-[#2F684A] dark:text-[#8CD3AD] transition-all duration-150 hover:bg-[#2F684A] hover:text-white dark:hover:bg-[#8CD3AD] dark:hover:text-[#14251D] active:scale-[0.98] cursor-pointer;
+    }
+
+    .badge-status {
+        @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap border transition-colors;
+    }
+
+    .badge-soft-success,
+    .badge-selesai {
+        @apply bg-[#E4EFE8] text-[#2F684A] border-[#CFE3D6] dark:bg-[#1B3328]/80 dark:text-[#8CD3AD] dark:border-[#2C5340] dark:shadow-[0_0_12px_rgba(140,211,173,0.12)];
+    }
+
+    .badge-soft-warning,
+    .badge-proses {
+        @apply bg-[#FBF0DA] text-[#8E5B1E] border-[#F2DCB1] dark:bg-[#382918]/80 dark:text-[#F2C382] dark:border-[#5B4124] dark:shadow-[0_0_12px_rgba(242,195,130,0.12)];
+    }
+
+    .badge-soft-info {
+        @apply bg-[#E6EEF8] text-[#355A82] border-[#CEDEF2] dark:bg-[#1E2B3B]/80 dark:text-[#97C1EB] dark:border-[#314661] dark:shadow-[0_0_12px_rgba(151,193,235,0.12)];
+    }
+
+    .badge-soft-purple {
+        @apply bg-[#EFE9F6] text-[#604485] border-[#DFD2EE] dark:bg-[#2C2238]/80 dark:text-[#C8B2EA] dark:border-[#463659] dark:shadow-[0_0_12px_rgba(200,178,234,0.12)];
+    }
+
+    .badge-soft-danger {
+        @apply bg-[#F8E4E6] text-[#9A3B48] border-[#ECC9CE] dark:bg-[#3A2026]/80 dark:text-[#F09EA9] dark:border-[#5D333C] dark:shadow-[0_0_12px_rgba(240,158,169,0.14)];
+    }
+
+    .badge-soft-secondary {
+        @apply bg-[#EFEAE7] text-[#65575A] border-[#E2D8D3] dark:bg-[#2D2427] dark:text-[#B39FA4] dark:border-[#3E3136];
+    }
+
+    .nx-table {
+        @apply w-full text-left border-collapse text-sm;
+    }
+
+    .nx-table thead th {
+        @apply bg-nexora-surface-alt/90 text-nexora-muted font-semibold text-xs uppercase tracking-wider px-4 py-3 border-b border-nexora-border whitespace-nowrap;
+    }
+
+    .nx-table tbody td {
+        @apply px-4 py-3.5 border-b border-nexora-border/70 align-middle text-nexora-text;
+    }
+
+    .nx-table tbody tr {
+        @apply transition-colors duration-100 hover:bg-nexora-tint/30;
+    }
+
+    .nx-table tbody tr:last-child td {
+        @apply border-b-0;
+    }
+}

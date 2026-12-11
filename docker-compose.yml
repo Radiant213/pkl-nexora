@@ -1,0 +1,96 @@
+services:
+  app:
+    build:
+      context: .
+      target: app
+    container_name: jurnal-app
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./.env:/var/www/html/.env
+      - app-storage:/var/www/html/storage
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - jurnal-net
+
+  web:
+    build:
+      context: .
+      target: web
+    container_name: jurnal-web
+    restart: unless-stopped
+    volumes:
+      - app-storage:/var/www/html/storage:ro
+    depends_on:
+      - app
+    networks:
+      - jurnal-net
+      - proxy-net
+
+  db:
+    image: mysql:8.4
+    container_name: jurnal-db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-db_jurnal_pkl}
+      MYSQL_USER: ${DB_USERNAME:-jurnal_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - jurnal-net
+
+  queue:
+    build:
+      context: .
+      target: app
+    container_name: jurnal-queue
+    restart: unless-stopped
+    command: php artisan queue:work database --sleep=3 --tries=3 --max-time=3600
+    env_file:
+      - .env
+    volumes:
+      - ./.env:/var/www/html/.env:ro
+      - app-storage:/var/www/html/storage
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - jurnal-net
+
+  scheduler:
+    build:
+      context: .
+      target: app
+    container_name: jurnal-scheduler
+    restart: unless-stopped
+    command: php artisan schedule:work
+    env_file:
+      - .env
+    volumes:
+      - ./.env:/var/www/html/.env:ro
+      - app-storage:/var/www/html/storage
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - jurnal-net
+
+volumes:
+  app-storage:
+  db-data:
+
+networks:
+  jurnal-net:
+    driver: bridge
+  proxy-net:
+    external: true
