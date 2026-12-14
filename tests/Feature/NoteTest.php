@@ -211,4 +211,120 @@ class NoteTest extends TestCase
 
         $this->assertSame(0, Note::count());
     }
+
+    public function test_private_notes_are_strictly_isolated_from_other_members_and_admin(): void
+    {
+        $pemilik = User::factory()->create(['name' => 'Afriza']);
+        $pesertaLain = User::factory()->create(['name' => 'Ahmad']);
+        $admin = User::factory()->admin()->create(['name' => 'Galang']);
+
+        $catatanPribadi = Note::factory()->for($pemilik)->private()->create([
+            'judul' => 'Catatan Rahasia Afriza',
+            'isi' => 'Evaluasi diri pribadi',
+        ]);
+
+        $catatanTim = Note::factory()->for($pemilik)->create([
+            'judul' => 'Info Tim Bersama',
+            'isi' => 'Untuk dibaca bersama',
+        ]);
+
+        // Policy menolak view, update, delete, dan pin bagi anggota lain maupun admin
+        $this->assertTrue($pemilik->can('view', $catatanPribadi));
+        $this->assertTrue($pemilik->can('update', $catatanPribadi));
+        $this->assertTrue($pemilik->can('delete', $catatanPribadi));
+        $this->assertTrue($pemilik->can('pin', $catatanPribadi));
+
+        foreach ([$pesertaLain, $admin] as $penggunaLain) {
+            $this->assertFalse($penggunaLain->can('view', $catatanPribadi));
+            $this->assertFalse($penggunaLain->can('update', $catatanPribadi));
+            $this->assertFalse($penggunaLain->can('delete', $catatanPribadi));
+            $this->assertFalse($penggunaLain->can('pin', $catatanPribadi));
+
+            // Akses langsung via show/edit/update/pin/destroy ditolak (403)
+            $this->actingAs($penggunaLain)->get(route('notes.show', $catatanPribadi))->assertForbidden();
+            $this->actingAs($penggunaLain)->get(route('notes.edit', $catatanPribadi))->assertForbidden();
+            $this->actingAs($penggunaLain)->put(route('notes.update', $catatanPribadi), [
+                'judul' => 'Diubah ilegal',
+                'isi' => 'Tidak boleh berubah',
+                'visibility' => Note::VISIBILITY_SHARED,
+            ])->assertForbidden();
+            $this->actingAs($penggunaLain)->patch(route('notes.pin', $catatanPribadi))->assertForbidden();
+            $this->actingAs($penggunaLain)->delete(route('notes.destroy', $catatanPribadi))->assertForbidden();
+
+            // Tidak muncul di tab tim maupun tab pribadi pengguna lain/admin
+            $this->actingAs($penggunaLain)->get(route('notes.index'))
+                ->assertOk()
+                ->assertSee('Info Tim Bersama')
+                ->assertDontSee('Catatan Rahasia Afriza');
+
+            $this->actingAs($penggunaLain)->get(route('notes.index', ['tab' => Note::VISIBILITY_PRIVATE]))
+                ->assertOk()
+                ->assertDontSee('Catatan Rahasia Afriza')
+                ->assertViewHas('privateCount', 0);
+        }
+
+        // Pemilik bisa membuka route show catatan pribadi miliknya, dan anggota lain bisa membuka route show catatan tim
+        $this->actingAs($pemilik)->get(route('notes.show', $catatanPribadi))
+            ->assertRedirect(route('notes.index', ['tab' => Note::VISIBILITY_PRIVATE]));
+        $this->actingAs($pesertaLain)->get(route('notes.show', $catatanTim))
+            ->assertRedirect(route('notes.index'));
+
+        $this->assertSame('Catatan Rahasia Afriza', $catatanPribadi->fresh()->judul);
+        $this->assertTrue($catatanPribadi->fresh()->isPrivate());
+        $this->assertModelExists($catatanPribadi);
+    }
+
+    public function test_notes_tabs_separate_shared_and_private_and_create_respects_tab_default_visibility(): void
+    {
+        Storage::fake('public');
+
+        $afriza = User::factory()->create(['name' => 'Afriza']);
+        $kiara = User::factory()->create(['name' => 'Kiara']);
+
+        Note::factory()->for($kiara)->create(['judul' => 'Pengumuman Tim']);
+        Note::factory()->for($afriza)->private()->create(['judul' => 'Memo Pribadi Afriza', 'kategori' => 'Tugas']);
+        Note::factory()->for($kiara)->private()->create(['judul' => 'Memo Pribadi Kiara']);
+
+        // Tab default (Catatan Tim)
+        $this->actingAs($afriza)->get(route('notes.index'))
+            ->assertOk()
+            ->assertSee('Pengumuman Tim')
+            ->assertDontSee('Memo Pribadi Afriza')
+            ->assertDontSee('Memo Pribadi Kiara')
+            ->assertViewHas('sharedCount', 1)
+            ->assertViewHas('privateCount', 1);
+
+        // Tab Catatan Pribadi
+        $this->actingAs($afriza)->get(route('notes.index', ['tab' => Note::VISIBILITY_PRIVATE]))
+            ->assertOk()
+            ->assertSee('Memo Pribadi Afriza')
+            ->assertDontSee('Pengumuman Tim')
+            ->assertDontSee('Memo Pribadi Kiara')
+            ->assertViewHas('sharedCount', 1)
+            ->assertViewHas('privateCount', 1);
+
+        // Tombol Buat Catatan dari Tab Pribadi otomatis default ke visibilitas private
+        $this->actingAs($afriza)->get(route('notes.create', ['visibility' => Note::VISIBILITY_PRIVATE]))
+            ->assertOk()
+            ->assertViewHas('defaultVisibility', Note::VISIBILITY_PRIVATE);
+
+        $this->actingAs($afriza)->get(route('notes.create'))
+            ->assertOk()
+            ->assertViewHas('defaultVisibility', Note::VISIBILITY_SHARED);
+
+        // Simpan catatan pribadi dengan foto -> redirect ke tab private & simpan di storage
+        $foto = UploadedFile::fake()->image('memo-pribadi.jpg', 500, 400);
+        $this->actingAs($afriza)->post(route('notes.store'), [
+            'judul' => 'Draft Laporan Pribadi',
+            'isi' => 'Poin revisi pribadi',
+            'kategori' => 'Umum',
+            'visibility' => Note::VISIBILITY_PRIVATE,
+            'foto' => $foto,
+        ])->assertRedirect(route('notes.index', ['tab' => Note::VISIBILITY_PRIVATE]));
+
+        $created = Note::where('judul', 'Draft Laporan Pribadi')->firstOrFail();
+        $this->assertTrue($created->isPrivate());
+        $this->assertNull($created->notified_at);
+        Storage::disk('public')->assertExists($created->foto);
+    }
 }

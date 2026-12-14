@@ -95,4 +95,68 @@ class CalendarTest extends TestCase
 
         $this->assertNotNull($response);
     }
+
+    public function test_kalender_shows_shared_notes_and_only_logged_in_users_private_notes(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 12, 14, 10, 0, 0, 'Asia/Jakarta'));
+
+        $afriza = User::factory()->create(['name' => 'Afriza']);
+        $ahmad = User::factory()->create(['name' => 'Ahmad']);
+        $galang = User::factory()->admin()->create(['name' => 'Galang']);
+
+        Note::factory()->for($ahmad)->create([
+            'judul' => 'Catatan Tim Harian',
+            'isi' => 'Info tim bersama',
+            'visibility' => Note::VISIBILITY_SHARED,
+            'created_at' => Carbon::create(2026, 12, 14, 8, 30, 0, 'Asia/Jakarta'),
+        ]);
+
+        Note::factory()->for($afriza)->private()->create([
+            'judul' => 'Catatan Pribadi Afriza',
+            'isi' => 'Refleksi pribadi Afriza',
+            'created_at' => Carbon::create(2026, 12, 14, 9, 15, 0, 'Asia/Jakarta'),
+        ]);
+
+        Note::factory()->for($ahmad)->private()->create([
+            'judul' => 'Catatan Pribadi Ahmad',
+            'isi' => 'Rahasia pribadi Ahmad',
+            'created_at' => Carbon::create(2026, 12, 14, 9, 45, 0, 'Asia/Jakarta'),
+        ]);
+
+        // Pemilik melihat Catatan Tim + Catatan Pribadinya sendiri (total 2), tapi tidak melihat milik Ahmad
+        $ownerResponse = $this->actingAs($afriza)->get(route('kalender.index', ['bulan' => '2026-12']))
+            ->assertOk()
+            ->assertSee('Catatan Tim Harian')
+            ->assertSee('Catatan Pribadi Afriza')
+            ->assertDontSee('Catatan Pribadi Ahmad');
+
+        $ownerDay = collect($ownerResponse->viewData('days'))->firstWhere('date', '2026-12-14');
+        $ownerDetails = $ownerResponse->viewData('dayDetails')['2026-12-14']['notes'];
+        $this->assertSame(2, $ownerDay['noteCount']);
+        $this->assertCount(2, $ownerDetails);
+
+        $privateEntry = collect($ownerDetails)->firstWhere('judul', 'Catatan Pribadi Afriza');
+        $sharedEntry = collect($ownerDetails)->firstWhere('judul', 'Catatan Tim Harian');
+        $this->assertTrue($privateEntry['isPrivate']);
+        $this->assertFalse($sharedEntry['isPrivate']);
+
+        // Admin hanya melihat Catatan Tim (total 1), catatan pribadi Afriza & Ahmad tidak muncul
+        $adminResponse = $this->actingAs($galang)->get(route('kalender.index', ['bulan' => '2026-12']))
+            ->assertOk()
+            ->assertSee('Catatan Tim Harian')
+            ->assertDontSee('Catatan Pribadi Afriza')
+            ->assertDontSee('Catatan Pribadi Ahmad');
+
+        $adminDay = collect($adminResponse->viewData('days'))->firstWhere('date', '2026-12-14');
+        $this->assertSame(1, $adminDay['noteCount']);
+
+        // Admin memfilter kalender berdasarkan user Afriza -> catatan pribadi Afriza tetap tersembunyi
+        $adminFiltered = $this->actingAs($galang)->get(route('kalender.index', ['bulan' => '2026-12', 'user_id' => $afriza->id]))
+            ->assertOk()
+            ->assertDontSee('Catatan Pribadi Afriza')
+            ->assertDontSee('Catatan Pribadi Ahmad');
+
+        $filteredDay = collect($adminFiltered->viewData('days'))->firstWhere('date', '2026-12-14');
+        $this->assertSame(0, $filteredDay['noteCount']);
+    }
 }

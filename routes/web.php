@@ -53,7 +53,7 @@ Route::middleware(['auth', 'role'])->group(function () {
 
     // Notes PKL bersama
     Route::patch('/notes/{note}/pin', [NoteController::class, 'togglePin'])->name('notes.pin');
-    Route::resource('notes', NoteController::class)->except(['show']);
+    Route::resource('notes', NoteController::class);
 
     // Kalender terintegrasi
     Route::get('/kalender', CalendarController::class)->name('kalender.index');

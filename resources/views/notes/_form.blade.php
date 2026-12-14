@@ -1,5 +1,7 @@
 @php
     $note = $note ?? null;
+    $canChooseVisibility = $note === null || $note->user_id === auth()->id();
+    $selectedVisibility = old('visibility', $note?->visibility ?? ($defaultVisibility ?? \App\Models\Note::VISIBILITY_SHARED));
 @endphp
 
 @if ($errors->any())
@@ -14,6 +16,40 @@
 @endif
 
 <div class="space-y-4">
+    <div>
+        <span class="block text-xs font-semibold text-nexora-text mb-1.5">Visibilitas Catatan</span>
+        @if ($canChooseVisibility)
+            <x-custom-radio
+                name="visibility"
+                :options="[
+                    \App\Models\Note::VISIBILITY_SHARED => [
+                        'label' => 'Catatan Tim',
+                        'desc' => 'Transparan untuk semua anggota PKL & mengirim notifikasi email.',
+                    ],
+                    \App\Models\Note::VISIBILITY_PRIVATE => [
+                        'label' => 'Catatan Pribadi',
+                        'desc' => 'Hanya terlihat oleh diri sendiri & tidak mengirim email.',
+                    ],
+                ]"
+                :selected="$selectedVisibility"
+                columns="2"
+                required
+            />
+            @error('visibility')
+                <p class="text-xs text-[#9A3B48] dark:text-[#F09EA9] mt-1">{{ $message }}</p>
+            @enderror
+            <p class="text-[11px] text-nexora-muted mt-1.5">
+                Catatan pribadi 100% privat milik Anda sendiri (anggota lain maupun admin tidak dapat melihatnya).
+            </p>
+        @else
+            <input type="hidden" name="visibility" value="{{ $note->visibility }}">
+            <div class="inline-flex items-center gap-2 rounded-xl border border-nexora-border bg-nexora-surface-alt px-3.5 py-2 text-xs text-nexora-muted">
+                <x-icon name="users" class="w-3.5 h-3.5 text-nexora-primary" />
+                <span>Catatan Tim (hanya pembuat catatan yang dapat mengubah visibilitas)</span>
+            </div>
+        @endif
+    </div>
+
     <div>
         <label for="judul" class="block text-xs font-semibold text-nexora-text mb-1">Judul Catatan</label>
         <input
@@ -56,7 +92,7 @@
             id="isi"
             name="isi"
             rows="6"
-            placeholder="Tuliskan catatan, tugas, atau info penting untuk tim PKL..."
+            placeholder="Tuliskan catatan, tugas, atau memo penting..."
             required
             class="nx-input @error('isi') border-[#9A3B48] dark:border-[#F09EA9] @enderror"
         >{{ old('isi', $note?->isi) }}</textarea>

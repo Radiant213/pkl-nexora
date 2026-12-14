@@ -17,16 +17,27 @@ use Illuminate\View\View;
 class NoteController extends Controller
 {
     /**
-     * Menampilkan seluruh catatan PKL (transparan), urutan pinned di atas, dengan filter pencarian & kategori.
+     * Menampilkan catatan PKL dalam 2 tab (Catatan Tim & Catatan Pribadi), urutan pinned di atas.
      */
     public function index(Request $request): View
     {
+        Gate::authorize('viewAny', Note::class);
+
         $filter = $request->validate([
+            'tab' => ['nullable', Rule::in(Note::VISIBILITIES)],
             'search' => ['nullable', 'string', 'max:100'],
             'kategori' => ['nullable', Rule::in(Note::KATEGORI)],
         ]);
 
+        $activeTab = $filter['tab'] ?? Note::VISIBILITY_SHARED;
+        $user = $request->user();
+
         $notes = Note::with('user')
+            ->when(
+                $activeTab === Note::VISIBILITY_PRIVATE,
+                fn (Builder $q) => $q->privateFor($user),
+                fn (Builder $q) => $q->shared(),
+            )
             ->when(! empty($filter['search']), function (Builder $q) use ($filter) {
                 $q->where(function (Builder $q) use ($filter) {
                     $q->where('judul', 'like', "%{$filter['search']}%")
@@ -43,16 +54,24 @@ class NoteController extends Controller
         return view('notes.index', [
             'notes' => $notes,
             'filter' => $filter,
+            'activeTab' => $activeTab,
+            'sharedCount' => Note::shared()->count(),
+            'privateCount' => Note::privateFor($user)->count(),
             'daftarKategori' => Note::KATEGORI,
         ]);
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
         Gate::authorize('create', Note::class);
 
+        $defaultVisibility = $request->query('visibility') === Note::VISIBILITY_PRIVATE
+            ? Note::VISIBILITY_PRIVATE
+            : Note::VISIBILITY_SHARED;
+
         return view('notes.create', [
             'daftarKategori' => Note::KATEGORI,
+            'defaultVisibility' => $defaultVisibility,
         ]);
     }
 
@@ -61,6 +80,7 @@ class NoteController extends Controller
         Gate::authorize('create', Note::class);
 
         $data = $this->validated($request);
+        $visibility = $data['visibility'] ?? Note::VISIBILITY_SHARED;
 
         $fotoPath = $request->hasFile('foto')
             ? $request->file('foto')->store('notes', 'public')
@@ -70,19 +90,30 @@ class NoteController extends Controller
             'judul' => $data['judul'],
             'isi' => $data['isi'],
             'kategori' => $data['kategori'] ?? null,
+            'visibility' => $visibility,
             'foto' => $fotoPath,
             'is_pinned' => $request->boolean('is_pinned'),
+            'notified_at' => null,
         ]);
         $note->user_id = $request->user()->id;
         $note->save();
 
-        $penerima = User::query()->penerimaNotifikasiLain($request->user())->get();
-        foreach ($penerima as $anggota) {
-            Mail::to($anggota->email)->queue(new NoteCreatedMail($note));
+        if ($note->isShared()) {
+            $this->kirimNotifikasiTim($note, $request->user());
         }
 
-        return redirect()->route('notes.index')
-            ->with('success', 'Catatan PKL berhasil ditambahkan.');
+        return redirect()
+            ->route('notes.index', $note->isPrivate() ? ['tab' => Note::VISIBILITY_PRIVATE] : [])
+            ->with('success', $note->isPrivate()
+                ? 'Catatan pribadi berhasil disimpan.'
+                : 'Catatan PKL berhasil ditambahkan.');
+    }
+
+    public function show(Note $note): RedirectResponse
+    {
+        Gate::authorize('view', $note);
+
+        return redirect()->route('notes.index', $note->isPrivate() ? ['tab' => Note::VISIBILITY_PRIVATE] : []);
     }
 
     public function edit(Note $note): View
@@ -101,10 +132,20 @@ class NoteController extends Controller
 
         $data = $this->validated($request, includeRemoveFoto: true);
 
+        $wasPrivate = $note->isPrivate();
+        $visibility = $request->user()->id === $note->user_id
+            ? ($data['visibility'] ?? $note->visibility ?? Note::VISIBILITY_SHARED)
+            : $note->visibility;
+
+        $shouldNotifyTeam = $wasPrivate
+            && $visibility === Note::VISIBILITY_SHARED
+            && $note->notified_at === null;
+
         $atribut = [
             'judul' => $data['judul'],
             'isi' => $data['isi'],
             'kategori' => $data['kategori'] ?? null,
+            'visibility' => $visibility,
             'is_pinned' => $request->boolean('is_pinned'),
         ];
 
@@ -123,7 +164,12 @@ class NoteController extends Controller
 
         $note->update($atribut);
 
-        return redirect()->route('notes.index')
+        if ($shouldNotifyTeam) {
+            $this->kirimNotifikasiTim($note, $request->user());
+        }
+
+        return redirect()
+            ->route('notes.index', $note->isPrivate() ? ['tab' => Note::VISIBILITY_PRIVATE] : [])
             ->with('success', 'Catatan PKL berhasil diperbarui.');
     }
 
@@ -131,9 +177,11 @@ class NoteController extends Controller
     {
         Gate::authorize('delete', $note);
 
+        $redirectParams = $note->isPrivate() ? ['tab' => Note::VISIBILITY_PRIVATE] : [];
         $note->delete();
 
-        return redirect()->route('notes.index')
+        return redirect()
+            ->route('notes.index', $redirectParams)
             ->with('success', 'Catatan PKL berhasil dihapus.');
     }
 
@@ -148,6 +196,17 @@ class NoteController extends Controller
             : 'Semat catatan dilepas.');
     }
 
+    private function kirimNotifikasiTim(Note $note, User $actor): void
+    {
+        $penerima = User::query()->penerimaNotifikasiLain($actor)->get();
+
+        foreach ($penerima as $anggota) {
+            Mail::to($anggota->email)->queue(new NoteCreatedMail($note));
+        }
+
+        $note->forceFill(['notified_at' => now()])->save();
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -157,6 +216,7 @@ class NoteController extends Controller
             'judul' => ['required', 'string', 'max:255'],
             'isi' => ['required', 'string', 'max:10000'],
             'kategori' => ['nullable', Rule::in(Note::KATEGORI)],
+            'visibility' => ['nullable', Rule::in(Note::VISIBILITIES)],
             'foto' => ['nullable', 'image', 'max:2048'],
             'is_pinned' => ['nullable', 'boolean'],
         ];

@@ -52,6 +52,7 @@ class CalendarController extends Controller
         $timezone = config('app.timezone', 'Asia/Jakarta');
 
         $notesByDate = Note::with('user')
+            ->visibleTo($request->user())
             ->whereBetween('created_at', [$gridStart->copy()->startOfDay(), $gridEnd->copy()->endOfDay()])
             ->when($selectedUserId !== null, fn (Builder $q) => $q->where('user_id', $selectedUserId))
             ->orderByDesc('is_pinned')
@@ -125,6 +126,8 @@ class CalendarController extends Controller
                     'isi' => $n->isi,
                     'kategori' => $n->kategori,
                     'kategoriBadgeClass' => Note::kategoriBadgeClass($n->kategori),
+                    'visibility' => $n->visibility,
+                    'isPrivate' => $n->isPrivate(),
                     'isPinned' => $n->is_pinned,
                     'userName' => $n->user?->name ?? 'Anggota PKL',
                     'waktu' => $n->created_at->copy()->timezone($timezone)->format('H:i').' WIB',

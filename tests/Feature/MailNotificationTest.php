@@ -229,4 +229,86 @@ class MailNotificationTest extends TestCase
 
         $this->assertTrue(true);
     }
+
+    public function test_private_note_does_not_queue_email_and_publishing_to_shared_queues_exactly_once(): void
+    {
+        Mail::fake();
+
+        $pembuat = User::factory()->create(['name' => 'Afriza', 'email' => 'afriza@example.com']);
+        $anggota1 = User::factory()->create(['name' => 'Ahmad', 'email' => 'ahmad@example.com']);
+        $anggota2 = User::factory()->create(['name' => 'Mikail', 'email' => 'mikail@example.com']);
+        $anggota3 = User::factory()->create(['name' => 'Kiara', 'email' => 'kiara@example.com']);
+        $admin = User::factory()->admin()->create(['name' => 'Galang', 'email' => 'galang@example.com']);
+
+        // 1. Buat catatan private -> tidak kirim email, notified_at tetap null
+        $this->actingAs($pembuat)->post(route('notes.store'), [
+            'judul' => 'Draft Panduan API',
+            'isi' => 'Masih berupa konsep pribadi.',
+            'kategori' => 'Tugas',
+            'visibility' => Note::VISIBILITY_PRIVATE,
+        ])->assertRedirect(route('notes.index', ['tab' => Note::VISIBILITY_PRIVATE]));
+
+        Mail::assertNothingQueued();
+
+        $note = Note::where('judul', 'Draft Panduan API')->firstOrFail();
+        $this->assertTrue($note->isPrivate());
+        $this->assertNull($note->notified_at);
+
+        // 2. Edit biasa saat masih private -> tetap tidak kirim email
+        $this->actingAs($pembuat)->put(route('notes.update', $note), [
+            'judul' => 'Draft Panduan API v2',
+            'isi' => 'Tambahan detail endpoint.',
+            'kategori' => 'Tugas',
+            'visibility' => Note::VISIBILITY_PRIVATE,
+        ])->assertRedirect(route('notes.index', ['tab' => Note::VISIBILITY_PRIVATE]));
+
+        Mail::assertNothingQueued();
+        $this->assertNull($note->fresh()->notified_at);
+
+        // 3. Ubah private -> shared (notified_at null) -> kirim email 1x ke 4 anggota lain
+        $this->actingAs($pembuat)->put(route('notes.update', $note), [
+            'judul' => 'Panduan API Tim',
+            'isi' => 'Sudah siap dibaca tim.',
+            'kategori' => 'Penting',
+            'visibility' => Note::VISIBILITY_SHARED,
+        ])->assertRedirect(route('notes.index'));
+
+        Mail::assertQueuedCount(4);
+        foreach ([$anggota1, $anggota2, $anggota3, $admin] as $penerima) {
+            Mail::assertQueued(NoteCreatedMail::class, fn (NoteCreatedMail $mail) => $mail->hasTo($penerima->email));
+        }
+        Mail::assertNotQueued(NoteCreatedMail::class, fn (NoteCreatedMail $mail) => $mail->hasTo($pembuat->email));
+
+        $note->refresh();
+        $this->assertTrue($note->isShared());
+        $this->assertNotNull($note->notified_at);
+
+        // 4. Edit ulang teks setelah shared -> tidak mengirim email lagi
+        Mail::fake();
+        $this->actingAs($pembuat)->put(route('notes.update', $note), [
+            'judul' => 'Panduan API Tim (Revisi)',
+            'isi' => 'Perbaikan typo kecil.',
+            'kategori' => 'Penting',
+            'visibility' => Note::VISIBILITY_SHARED,
+        ])->assertRedirect(route('notes.index'));
+
+        Mail::assertNothingQueued();
+
+        // 5. Ubah shared -> private -> shared kembali -> tetap tidak mengirim email ganda karena notified_at sudah terisi
+        $this->actingAs($pembuat)->put(route('notes.update', $note), [
+            'judul' => 'Panduan API Tim (Revisi)',
+            'isi' => 'Disembunyikan sebentar.',
+            'kategori' => 'Penting',
+            'visibility' => Note::VISIBILITY_PRIVATE,
+        ])->assertRedirect(route('notes.index', ['tab' => Note::VISIBILITY_PRIVATE]));
+
+        $this->actingAs($pembuat)->put(route('notes.update', $note), [
+            'judul' => 'Panduan API Tim (Revisi)',
+            'isi' => 'Ditampilkan kembali ke tim.',
+            'kategori' => 'Penting',
+            'visibility' => Note::VISIBILITY_SHARED,
+        ])->assertRedirect(route('notes.index'));
+
+        Mail::assertNothingQueued();
+    }
 }

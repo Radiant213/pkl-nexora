@@ -282,10 +282,14 @@
 
                         <div x-show="currentDetail.notes.length > 0" class="space-y-2">
                             <template x-for="(nt, i) in currentDetail.notes" :key="i">
-                                <div class="rounded-xl border border-nexora-border bg-nexora-surface p-3.5 space-y-1.5">
+                                <div class="rounded-xl border p-3.5 space-y-1.5 transition-colors" :class="nt.isPrivate ? 'border-nexora-primary/35 bg-nexora-tint/25' : 'border-nexora-border bg-nexora-surface'">
                                     <div class="flex flex-wrap items-center justify-between gap-2">
                                         <div class="text-xs font-bold text-nexora-text" x-text="nt.judul"></div>
-                                        <div class="flex items-center gap-1.5">
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <span x-show="nt.isPrivate" class="badge-status bg-nexora-tint text-nexora-primary border-nexora-primary/30 text-[10px]">
+                                                <x-icon name="lock" class="w-3 h-3" />
+                                                <span>Pribadi</span>
+                                            </span>
                                             <span x-show="nt.isPinned" class="badge-status badge-soft-warning text-[10px]">Disematkan</span>
                                             <span x-show="nt.kategori" class="badge-status text-[10px]" :class="nt.kategoriBadgeClass" x-text="nt.kategori"></span>
                                         </div>
